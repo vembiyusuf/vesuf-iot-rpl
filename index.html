@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VESUF Monitor Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
+  </head>
+  <body
+    class="bg-gradient-to-br from-gray-900 via-purple-900 to-black min-h-screen text-white font-sans antialiased"
+  >
+    <div class="container mx-auto p-4 max-w-7xl">
+      <header
+        class="bg-gradient-to-r from-purple-800/40 to-pink-800/40 backdrop-blur-xl rounded-3xl p-6 mb-6 shadow-2xl border border-purple-500/30"
+      >
+        <div class="flex justify-between items-center flex-wrap gap-4">
+          <div class="flex items-center gap-4">
+            <div class="bg-purple-600 p-3 rounded-2xl shadow-lg">
+              <i data-lucide="activity" class="w-10 h-10 text-white"></i>
+            </div>
+            <div>
+              <h1
+                class="text-4xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-pink-400"
+              >
+                VESUF DEV
+              </h1>
+              <p class="text-sm text-purple-300">
+                Environmental Monitoring System
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center gap-3">
+            <div
+              id="mqtt-indicator"
+              class="flex items-center gap-2 px-4 py-2 rounded-full bg-red-900/50 border border-red-500/50"
+            >
+              <div class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></div>
+              <span class="text-sm font-semibold">MQTT Disconnected</span>
+            </div>
+            <div
+              id="wifi-status"
+              class="flex items-center gap-2 px-4 py-2 rounded-full bg-gray-800/50 border border-gray-600/50"
+            >
+              <i data-lucide="wifi-off" class="w-4 h-4"></i>
+              <span class="text-sm font-semibold">Offline</span>
+            </div>
+          </div>
+        </div>
+      </header>
+      <div
+        id="alert-banner"
+        class="hidden bg-gradient-to-r from-red-600 to-red-800 rounded-3xl p-6 mb-6 shadow-2xl border-2 border-red-400 animate-pulse"
+      >
+        <div class="flex items-center justify-between flex-wrap gap-4">
+          <div class="flex items-center gap-4">
+            <div class="bg-white/20 p-3 rounded-2xl">
+              <i data-lucide="alert-triangle" class="w-10 h-10 text-white"></i>
+            </div>
+            <div>
+              <h3 class="text-2xl font-bold text-white">
+                ⚠️ PERINGATAN SISTEM
+              </h3>
+              <p
+                id="alert-message"
+                class="text-red-100 text-lg font-semibold mt-1"
+              ></p>
+            </div>
+          </div>
+          <button
+            onclick="resetAlert()"
+            class="px-6 py-3 bg-white/20 hover:bg-white/30 rounded-xl transition-all shadow-lg border border-white/30 font-semibold"
+          >
+            <i data-lucide="x" class="w-6 h-6"></i>
+          </button>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+        <div
+          class="bg-gradient-to-br from-orange-900/30 to-red-900/30 backdrop-blur-xl rounded-3xl p-6 border border-orange-500/30 shadow-2xl hover:scale-105 transition-transform"
+        >
+          <div class="flex items-center justify-between mb-4">
+            <div class="bg-orange-600/30 p-3 rounded-2xl">
+              <i data-lucide="thermometer" class="w-8 h-8 text-orange-400"></i>
+            </div>
+            <span
+              class="text-xs font-bold text-orange-300 uppercase tracking-wider"
+              >Suhu</span
+            >
+          </div>
+          <div class="text-5xl font-extrabold mb-2 text-orange-300" id="temp">
+            --
+          </div>
+          <div class="text-sm text-orange-200 font-semibold">°Celsius</div>
+          <div class="mt-4 h-2 bg-black/30 rounded-full overflow-hidden">
+            <div
+              id="temp-bar"
+              class="h-full bg-gradient-to-r from-orange-500 to-red-500 rounded-full transition-all"
+              style="width: 0%"
+            ></div>
+          </div>
+        </div>
+        <div
+          class="bg-gradient-to-br from-blue-900/30 to-cyan-900/30 backdrop-blur-xl rounded-3xl p-6 border border-blue-500/30 shadow-2xl hover:scale-105 transition-transform"
+        >
+          <div class="flex items-center justify-between mb-4">
+            <div class="bg-blue-600/30 p-3 rounded-2xl">
+              <i data-lucide="droplets" class="w-8 h-8 text-blue-400"></i>
+            </div>
+            <span
+              class="text-xs font-bold text-blue-300 uppercase tracking-wider"
+              >Kelembaban</span
+            >
+          </div>
+          <div class="text-5xl font-extrabold mb-2 text-blue-300" id="humidity">
+            --
+          </div>
+          <div class="text-sm text-blue-200 font-semibold">Persen (%)</div>
+          <div class="mt-4 h-2 bg-black/30 rounded-full overflow-hidden">
+            <div
+              id="hum-bar"
+              class="h-full bg-gradient-to-r from-blue-500 to-cyan-500 rounded-full transition-all"
+              style="width: 0%"
+            ></div>
+          </div>
+        </div>
+        <div
+          class="bg-gradient-to-br from-gray-900/30 to-slate-900/30 backdrop-blur-xl rounded-3xl p-6 border border-gray-500/30 shadow-2xl hover:scale-105 transition-transform"
+        >
+          <div class="flex items-center justify-between mb-4">
+            <div class="bg-gray-600/30 p-3 rounded-2xl">
+              <i data-lucide="cloud" class="w-8 h-8 text-gray-400"></i>
+            </div>
+            <span
+              class="text-xs font-bold text-gray-300 uppercase tracking-wider"
+              >Asap</span
+            >
+          </div>
+          <div class="text-5xl font-extrabold mb-2 text-gray-300" id="smoke">
+            --
+          </div>
+          <div class="text-sm text-gray-200 font-semibold">Level ADC</div>
+          <div class="mt-4 h-2 bg-black/30 rounded-full overflow-hidden">
+            <div
+              id="smoke-bar"
+              class="h-full bg-gradient-to-r from-gray-500 to-red-500 rounded-full transition-all"
+              style="width: 0%"
+            ></div>
+          </div>
+        </div>
+        <div
+          class="bg-gradient-to-br from-yellow-900/30 to-amber-900/30 backdrop-blur-xl rounded-3xl p-6 border border-yellow-500/30 shadow-2xl hover:scale-105 transition-transform"
+        >
+          <div class="flex items-center justify-between mb-4">
+            <div class="bg-yellow-600/30 p-3 rounded-2xl">
+              <i data-lucide="sun" class="w-8 h-8 text-yellow-400"></i>
+            </div>
+            <span
+              class="text-xs font-bold text-yellow-300 uppercase tracking-wider"
+              >Cahaya</span
+            >
+          </div>
+          <div class="text-5xl font-extrabold mb-2 text-yellow-300" id="light">
+            --
+          </div>
+          <div class="text-sm text-yellow-200 font-semibold">Lux</div>
+          <div class="mt-4 h-2 bg-black/30 rounded-full overflow-hidden">
+            <div
+              id="light-bar"
+              class="h-full bg-gradient-to-r from-yellow-500 to-amber-500 rounded-full transition-all"
+              style="width: 0%"
+            ></div>
+          </div>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+        <div
+          class="bg-gradient-to-br from-green-900/30 to-emerald-900/30 backdrop-blur-xl rounded-3xl p-6 border border-green-500/30 shadow-2xl"
+        >
+          <h3 class="text-xl font-bold mb-4 flex items-center gap-3">
+            <div class="bg-green-600/30 p-2 rounded-xl">
+              <i data-lucide="volume-2" class="w-6 h-6 text-green-400"></i>
+            </div>
+            <span class="text-green-300">Kontrol Buzzer</span>
+          </h3>
+          <div class="flex gap-3 mb-4">
+            <button
+              onclick="buzzerControl('ON')"
+              class="flex-1 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-500 hover:to-green-600 py-4 rounded-2xl font-bold text-lg transition-all shadow-lg hover:shadow-green-500/50 border border-green-400/30"
+            >
+              ON
+            </button>
+            <button
+              onclick="buzzerControl('OFF')"
+              class="flex-1 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 py-4 rounded-2xl font-bold text-lg transition-all shadow-lg hover:shadow-red-500/50 border border-red-400/30"
+            >
+              OFF
+            </button>
+          </div>
+          <div
+            class="mt-4 p-4 bg-black/30 rounded-2xl border border-green-500/20"
+          >
+            <div class="flex justify-between items-center">
+              <span class="text-sm text-green-300 font-semibold"
+                >Status Buzzer:</span
+              >
+              <span id="buzzer-status" class="font-bold text-lg text-green-400"
+                >OFF</span
+              >
+            </div>
+          </div>
+        </div>
+        <div
+          class="bg-gradient-to-br from-purple-900/30 to-indigo-900/30 backdrop-blur-xl rounded-3xl p-6 border border-purple-500/30 shadow-2xl"
+        >
+          <h3 class="text-xl font-bold mb-4 flex items-center gap-3">
+            <div class="bg-purple-600/30 p-2 rounded-xl">
+              <i data-lucide="info" class="w-6 h-6 text-purple-400"></i>
+            </div>
+            <span class="text-purple-300">Info Sistem</span>
+          </h3>
+          <div class="space-y-3">
+            <div class="p-3 bg-black/30 rounded-xl border border-purple-500/20">
+              <div class="flex justify-between items-center">
+                <span class="text-sm text-purple-300 font-semibold"
+                  >MQTT Status:</span
+                >
+                <span id="mqtt-status" class="font-bold text-red-400"
+                  >Disconnected</span
+                >
+              </div>
+            </div>
+            <div class="p-3 bg-black/30 rounded-xl border border-purple-500/20">
+              <div class="flex justify-between items-center">
+                <span class="text-sm text-purple-300 font-semibold"
+                  >WiFi Signal:</span
+                >
+                <span id="rssi" class="font-bold text-purple-400">-- dBm</span>
+              </div>
+            </div>
+            <div class="p-3 bg-black/30 rounded-xl border border-purple-500/20">
+              <div class="flex justify-between items-center">
+                <span class="text-sm text-purple-300 font-semibold"
+                  >Device Uptime:</span
+                >
+                <span id="uptime" class="font-bold text-purple-400">--</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div
+          class="bg-gradient-to-br from-pink-900/30 to-rose-900/30 backdrop-blur-xl rounded-3xl p-6 border border-pink-500/30 shadow-2xl"
+        >
+          <h3 class="text-xl font-bold mb-4 flex items-center gap-3">
+            <div class="bg-pink-600/30 p-2 rounded-xl">
+              <i data-lucide="shield" class="w-6 h-6 text-pink-400"></i>
+            </div>
+            <span class="text-pink-300">Status Keamanan</span>
+          </h3>
+          <div
+            id="safety-status"
+            class="text-center py-6 bg-black/30 rounded-2xl border border-pink-500/20"
+          >
+            <i
+              data-lucide="shield-check"
+              class="w-16 h-16 mx-auto mb-3 text-green-400"
+            ></i>
+            <div class="font-bold text-2xl text-green-400">SISTEM AMAN</div>
+            <div class="text-sm text-green-300 mt-2">
+              Semua Parameter Normal
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div
+          class="bg-gradient-to-br from-red-900/30 to-orange-900/30 backdrop-blur-xl rounded-3xl p-6 border border-red-500/30 shadow-2xl"
+        >
+          <h3 class="text-xl font-bold mb-4 flex items-center gap-3">
+            <div class="bg-red-600/30 p-2 rounded-xl">
+              <i data-lucide="bell" class="w-6 h-6 text-red-400"></i>
+            </div>
+            <span class="text-red-300">Threshold Alert</span>
+          </h3>
+          <div class="space-y-3">
+            <div class="p-4 bg-black/30 rounded-xl border border-red-500/20">
+              <div class="flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                  <div class="bg-orange-600/30 p-2 rounded-lg">
+                    <i
+                      data-lucide="thermometer"
+                      class="w-5 h-5 text-orange-400"
+                    ></i>
+                  </div>
+                  <span class="text-sm font-semibold text-orange-300"
+                    >Suhu Maksimal</span
+                  >
+                </div>
+                <span class="font-bold text-xl text-orange-400">35°C</span>
+              </div>
+            </div>
+            <div class="p-4 bg-black/30 rounded-xl border border-red-500/20">
+              <div class="flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                  <div class="bg-gray-600/30 p-2 rounded-lg">
+                    <i data-lucide="cloud" class="w-5 h-5 text-gray-400"></i>
+                  </div>
+                  <span class="text-sm font-semibold text-gray-300"
+                    >Asap Maksimal</span
+                  >
+                </div>
+                <span class="font-bold text-xl text-gray-400">4000</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div
+          class="bg-gradient-to-br from-cyan-900/30 to-blue-900/30 backdrop-blur-xl rounded-3xl p-6 border border-cyan-500/30 shadow-2xl"
+        >
+          <h3 class="text-xl font-bold mb-4 flex items-center gap-3">
+            <div class="bg-cyan-600/30 p-2 rounded-xl">
+              <i data-lucide="clock" class="w-6 h-6 text-cyan-400"></i>
+            </div>
+            <span class="text-cyan-300">Update Monitor</span>
+          </h3>
+          <div
+            class="text-center py-6 bg-black/30 rounded-2xl border border-cyan-500/20"
+          >
+            <div
+              id="last-update"
+              class="text-4xl font-extrabold text-cyan-400 mb-2"
+            >
+              --:--:--
+            </div>
+            <div class="text-sm text-cyan-300 font-semibold">
+              Last Data Received
+            </div>
+            <div
+              id="update-status"
+              class="mt-3 inline-block px-4 py-2 bg-cyan-600/20 rounded-full border border-cyan-500/30"
+            >
+              <span class="text-xs font-bold text-cyan-300">● REALTIME</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      let mqttClient = null;
+      let isConnected = false;
+      function initMQTT() {
+        mqttClient = new Paho.MQTT.Client(
+          "vesuf-dev-rpl.cloud.shiftr.io",
+          443,
+          "/mqtt",
+          "vesuf-web-" + Math.random().toString(16).substr(2, 8),
+        );
+        mqttClient.onConnectionLost = onConnectionLost;
+        mqttClient.onMessageArrived = onMessageArrived;
+        const options = {
+          useSSL: true,
+          userName: "vesuf-dev-rpl",
+          password: "Qjz7TarcmLTgnhN0",
+          keepAliveInterval: 60,
+          cleanSession: true,
+          timeout: 10,
+          onSuccess: onConnect,
+          onFailure: onFailure,
+        };
+        mqttClient.connect(options);
+      }
+      function onConnect() {
+        isConnected = true;
+        document.getElementById("mqtt-status").textContent = "Connected";
+        document.getElementById("mqtt-status").className =
+          "font-bold text-green-400";
+        document.getElementById("mqtt-indicator").innerHTML =
+          '<div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div><span class="text-sm font-semibold">MQTT Connected</span>';
+        document.getElementById("mqtt-indicator").className =
+          "flex items-center gap-2 px-4 py-2 rounded-full bg-green-900/50 border border-green-500/50";
+        mqttClient.subscribe("vesuf/sensors");
+        mqttClient.subscribe("vesuf/status");
+        const msg = new Paho.MQTT.Message(
+          JSON.stringify({ command: "GET_STATUS" }),
+        );
+        msg.destinationName = "vesuf/control";
+        mqttClient.send(msg);
+      }
+      function onFailure(message) {
+        isConnected = false;
+        document.getElementById("mqtt-status").textContent = "Failed";
+        document.getElementById("mqtt-status").className =
+          "font-bold text-red-400";
+        setTimeout(initMQTT, 5000);
+      }
+      function onConnectionLost(responseObject) {
+        isConnected = false;
+        document.getElementById("mqtt-status").textContent = "Disconnected";
+        document.getElementById("mqtt-status").className =
+          "font-bold text-red-400";
+        document.getElementById("mqtt-indicator").innerHTML =
+          '<div class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></div><span class="text-sm font-semibold">MQTT Disconnected</span>';
+        document.getElementById("mqtt-indicator").className =
+          "flex items-center gap-2 px-4 py-2 rounded-full bg-red-900/50 border border-red-500/50";
+        if (responseObject.errorCode !== 0) {
+          setTimeout(initMQTT, 5000);
+        }
+      }
+      function onMessageArrived(message) {
+        const topic = message.destinationName;
+        const data = JSON.parse(message.payloadString);
+        console.log("Message arrived:", message.destinationName, message.payloadString);
+        updateLastUpdate();
+        if (topic === "vesuf/sensors") {
+          if (data.sensors) {
+            const temp = data.sensors.temperature.toFixed(1);
+            const hum = data.sensors.humidity.toFixed(1);
+            const smoke = data.sensors.smoke;
+            const light = Math.round(data.sensors.light);
+            document.getElementById("temp").textContent = temp;
+            document.getElementById("humidity").textContent = hum;
+            document.getElementById("smoke").textContent = smoke;
+            document.getElementById("light").textContent = light;
+            document.getElementById("temp-bar").style.width =
+              (temp / 50) * 100 + "%";
+            document.getElementById("hum-bar").style.width = hum + "%";
+            document.getElementById("smoke-bar").style.width =
+              (smoke / 4095) * 100 + "%";
+            document.getElementById("light-bar").style.width =
+              Math.min((light / 1000) * 100, 100) + "%";
+          }
+          if (data.status) {
+            const wifiStatus = document.getElementById("wifi-status");
+            if (data.status.wifi_connected) {
+              wifiStatus.innerHTML =
+                '<i data-lucide="wifi" class="w-4 h-4"></i><span class="text-sm font-semibold">WiFi Online</span>';
+              wifiStatus.className =
+                "flex items-center gap-2 px-4 py-2 rounded-full bg-green-900/50 border border-green-500/50";
+            } else {
+              wifiStatus.innerHTML =
+                '<i data-lucide="wifi-off" class="w-4 h-4"></i><span class="text-sm font-semibold">WiFi Offline</span>';
+              wifiStatus.className =
+                "flex items-center gap-2 px-4 py-2 rounded-full bg-red-900/50 border border-red-500/50";
+            }
+            lucide.createIcons();
+            document.getElementById("buzzer-status").textContent = data.status
+              .buzzer
+              ? "ON"
+              : "OFF";
+            document.getElementById("rssi").textContent =
+              data.status.rssi + " dBm";
+            const uptime = Math.floor(data.timestamp / 1000);
+            const hours = Math.floor(uptime / 3600);
+            const minutes = Math.floor((uptime % 3600) / 60);
+            const seconds = uptime % 60;
+            document.getElementById("uptime").textContent =
+              hours + "h " + minutes + "m " + seconds + "s";
+            if (data.status.danger) {
+              document
+                .getElementById("alert-banner")
+                .classList.remove("hidden");
+              document.getElementById("alert-message").textContent =
+                data.status.danger_message;
+              document.getElementById("safety-status").innerHTML =
+                '<i data-lucide="shield-alert" class="w-16 h-16 mx-auto mb-3 text-red-400"></i><div class="font-bold text-2xl text-red-400">BAHAYA TERDETEKSI</div><div class="text-sm text-red-300 mt-2">' +
+                data.status.danger_message +
+                "</div>";
+            } else {
+              document.getElementById("alert-banner").classList.add("hidden");
+              document.getElementById("safety-status").innerHTML =
+                '<i data-lucide="shield-check" class="w-16 h-16 mx-auto mb-3 text-green-400"></i><div class="font-bold text-2xl text-green-400">SISTEM AMAN</div><div class="text-sm text-green-300 mt-2">Semua Parameter Normal</div>';
+            }
+            lucide.createIcons();
+          }
+        }
+        if (topic === "vesuf/status" && data.action === "buzzer") {
+          document.getElementById("buzzer-status").textContent =
+            data.state.toUpperCase();
+        }
+      }
+      function buzzerControl(state) {
+        if (isConnected && mqttClient) {
+          const msg = new Paho.MQTT.Message(
+            JSON.stringify({ command: "BUZZER_" + state }),
+          );
+          msg.destinationName = "vesuf/control";
+          mqttClient.send(msg);
+        }
+      }
+      function resetAlert() {
+        if (isConnected && mqttClient) {
+          const msg = new Paho.MQTT.Message(
+            JSON.stringify({ command: "RESET_ALERT" }),
+          );
+          msg.destinationName = "vesuf/control";
+          mqttClient.send(msg);
+        }
+        document.getElementById("alert-banner").classList.add("hidden");
+      }
+      function updateLastUpdate() {
+        const now = new Date();
+        const timeStr =
+          now.getHours().toString().padStart(2, "0") +
+          ":" +
+          now.getMinutes().toString().padStart(2, "0") +
+          ":" +
+          now.getSeconds().toString().padStart(2, "0");
+        document.getElementById("last-update").textContent = timeStr;
+      }
+      initMQTT();
+      lucide.createIcons();
+    </script>
+  </body>
+</html>
